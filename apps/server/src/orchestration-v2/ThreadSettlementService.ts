@@ -182,6 +182,20 @@ function pullRequestSettles(
   return pullRequestAtMs >= userAnchorMs;
 }
 
+// A final reply can ask for a decision without opening a runtime input request.
+function awaitsDecision(tail: string): boolean {
+  const text = tail.replace(/[*_]/g, "").trimEnd();
+  return (
+    /[?？]$/u.test(text) ||
+    /(?:czekam|czeka|oczekuję).{0,80} na (?:twoj[ąe]|twój) (?:decyzj[ęe]|zgodę|wybór|odpowiedź|potwierdzenie)|potrzebuję twojej (?:zgody|decyzji|odpowiedzi)|daj znać,? czy/iu.test(
+      text,
+    ) ||
+    /(?:waiting for|awaiting|need) your (?:approval|decision|confirmation|input|choice|response)\b/iu.test(
+      text,
+    )
+  );
+}
+
 export function isAutoSettlementCandidate(
   thread: Omit<ProjectionStore.ProjectionSettlementCandidate, "latestResumingMessageAt">,
   nowMs: number,
@@ -189,6 +203,12 @@ export function isAutoSettlementCandidate(
   if (thread.archivedAt !== null || thread.settledOverride !== null) return false;
   if (thread.pinnedAt != null || thread.autoSettleDisabledAt != null) return false;
   if (thread.pendingRuntimeRequest !== null) return false;
+  if (
+    thread.lineage.parentThreadId === null &&
+    thread.latestAssistantTail &&
+    awaitsDecision(thread.latestAssistantTail)
+  )
+    return false;
   // A guest is waiting on the owner; settling would hide the Request.
   if ((thread.pendingGuestMessageCount ?? 0) > 0) return false;
   if (thread.activityRunStatus != null) return false;

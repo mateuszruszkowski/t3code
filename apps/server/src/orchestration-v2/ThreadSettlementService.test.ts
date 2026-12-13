@@ -321,6 +321,50 @@ describe("resolveAutoSettlementAt", () => {
       }),
     ).toEqual(shell().createdAt);
   });
+
+  it("settles on merge after automatic agent wakes, but not after the thread is resumed", () => {
+    const woken = shell({
+      latestUserMessageAt: at(-30 * 60 * 1_000),
+      latestResumingMessageAt: at(-2 * 60 * 60 * 1_000),
+      latestRunRequestedAt: at(-30 * 60 * 1_000),
+      latestRunCompletedAt: at(-29 * 60 * 1_000),
+    });
+    const input = {
+      thread: woken,
+      pullRequest: { state: "merged" as const, mergedAt: DateTime.formatIso(at(-60 * 60 * 1_000)) },
+      nowMs: NOW_MS,
+      autoSettleAfterDays: null,
+      autoSettleOnMerge: true,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toEqual(at(-29 * 60 * 1_000));
+    for (const latestAssistantTail of [
+      "Czeka na Twoje decyzje, w tej kolejności:\n1. Wdrożenie",
+      "PR merged. Should I deploy now?",
+      "Potrzebuję Twojej zgody na wdrożenie.",
+    ]) {
+      const thread = { ...woken, latestAssistantTail };
+      expect(ThreadSettlementService.resolveAutoSettlementAt({ ...input, thread })).toBeNull();
+      expect(
+        ThreadSettlementService.resolveAutoSettlementAt({
+          ...input,
+          thread,
+          pullRequest: null,
+          autoSettleAfterDays: 14,
+          nowMs: NOW_MS + 15 * DAY_MS,
+        }),
+      ).toBeNull();
+    }
+    const done = { ...woken, latestAssistantTail: "PR merged. No further action needed." };
+    expect(ThreadSettlementService.resolveAutoSettlementAt({ ...input, thread: done })).toEqual(
+      at(-29 * 60 * 1_000),
+    );
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        thread: { ...woken, latestResumingMessageAt: at(-30 * 60 * 1_000) },
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("isSnoozed", () => {

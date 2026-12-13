@@ -141,6 +141,60 @@ function fakeLinear(
 const target = { cwd: "/w/web", host: "linear.app", scope: "ENG" };
 
 describe("LinearIssueTracker", () => {
+  it.effect("matches an issue number only in the team it names", () =>
+    Effect.gen(function* () {
+      const numbers: Array<number | undefined> = [];
+      const { tracker } = fakeLinear({
+        T3Issues: (variables) => {
+          const filter = variables.filter as {
+            or: ReadonlyArray<{ number?: { eq: number } }>;
+          };
+          numbers.push(filter.or.find((clause) => clause.number)?.number?.eq);
+          return { issues: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } };
+        },
+      });
+      const api = yield* tracker;
+      for (const [scope, query] of [
+        [" eng ", "eng-42"],
+        ["8LAB", "8lab-42"],
+        ["OTHER", "8LAB-42"],
+        ["OTHER", "ENG-42"],
+        ["OTHER", "42"],
+        ["OTHER", "#42"],
+      ] as const) {
+        yield* api.listIssues({
+          ...target,
+          scope,
+          query,
+          state: "all",
+          involvement: "all",
+          sort: "updated",
+          limit: 50,
+        });
+      }
+      expect(numbers).toEqual([42, 42, undefined, undefined, 42, 42]);
+    }),
+  );
+
+  it.effect("resolves a digit-leading team by identifier and URL", () =>
+    Effect.gen(function* () {
+      const { tracker } = fakeLinear({
+        T3Viewer: () => ({
+          viewer: JULIUS,
+          organization: { urlKey: "acme" },
+          teams: { nodes: [] },
+        }),
+        T3Issue: (variables) => ({ issue: bareDetail(String(variables.id)) }),
+      });
+      const api = yield* tracker;
+      const detail = yield* api.getIssue({ ...target, scope: "8LAB", key: "8lab-42" });
+      expect(detail.key).toBe("8LAB-42");
+      expect(api.parseIssueUrl(new URL(detail.url))).toMatchObject({
+        scope: "8LAB",
+        key: detail.key,
+      });
+    }),
+  );
   it.effect("parses Linear issue links with their workspace and team", () =>
     Effect.gen(function* () {
       const api = yield* fakeLinear({}).tracker;

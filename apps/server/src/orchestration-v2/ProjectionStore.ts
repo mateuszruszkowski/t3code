@@ -279,6 +279,7 @@ export type ProjectionSettlementCandidate = Pick<
   Pick<OrchestrationV2AppThread, "lastSnoozeWakeAt"> & {
     /** Latest user or MCP agent message; automatic server and provider wakes are excluded. */
     readonly latestResumingMessageAt: DateTime.Utc | null;
+    readonly latestAssistantTail?: string | null;
   };
 
 const epochMillis = (value: DateTime.Utc | null | undefined) =>
@@ -1545,6 +1546,7 @@ type SettlementThreadRow = Pick<
   | "latest_user_message_at"
 > & {
   readonly latest_resuming_message_at: string | null;
+  readonly latest_assistant_tail: string | null;
 };
 
 type ShellItemCountRow = {
@@ -11214,7 +11216,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   )
                 ORDER BY message.updated_at DESC, message.message_id DESC
                 LIMIT 1
-              ) AS latest_resuming_message_at
+              ) AS latest_resuming_message_at,
+              (
+                SELECT substr(json_extract(message.payload_json, '$.text'), -1200)
+                FROM orchestration_v2_projection_messages message
+                WHERE message.run_id = r.run_id AND message.role = 'assistant'
+                ORDER BY message.updated_at DESC, message.message_id DESC
+                LIMIT 1
+              ) AS latest_assistant_tail
             FROM orchestration_v2_projection_threads t
             LEFT JOIN orchestration_v2_projection_runs r ON r.run_id = (
               SELECT latest.run_id FROM orchestration_v2_projection_runs latest
@@ -11336,6 +11345,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     row.latest_user_message_at === null
                       ? null
                       : DateTime.makeUnsafe(row.latest_user_message_at),
+                  latestAssistantTail: row.latest_assistant_tail,
                   latestResumingMessageAt:
                     row.latest_resuming_message_at === null
                       ? null
