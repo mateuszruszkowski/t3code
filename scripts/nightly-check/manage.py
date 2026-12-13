@@ -60,12 +60,31 @@ def apply_patches(src):
     return result
 
 
+def local_glibc(src):
+    # This AppImage runs only on its build host. Keep the ELF compatibility scan.
+    ceiling = os.confstr("CS_GNU_LIBC_VERSION").split()[1]
+    if not re.fullmatch(r"\d+\.\d+", ceiling):
+        raise ValueError(ceiling)
+    script = src / "scripts/linux-glibc.ts"
+    data, count = re.subn(r'const GLIBC_BUILD_CEILING = "\d+\.\d+";',
+                          f'const GLIBC_BUILD_CEILING = "{ceiling}";', script.read_text())
+    if count != 1:
+        raise RuntimeError("Review upstream glibc check")
+    script.write_text(data)
+    # The upstream target also builds a Debian package. Only ship the local AppImage.
+    builder = src / "scripts/build-desktop-artifact.ts"
+    builder.write_text(builder.read_text().replace(
+        'target: target === "AppImage" ? [target, "deb"] : [target],', 'target: [target],'))
+
+
 def build(version):
     with tempfile.TemporaryDirectory(dir=ROOT) as temp:
         src = Path(temp) / "src"
         run("git", "clone", "--quiet", "--depth=1", "--branch", "v" + version,
             "https://github.com/pingdotgg/t3code.git", src)
         patches = apply_patches(src)
+        if not MAC:
+            local_glibc(src)
         env = dict(os.environ, PATH=f"{src}/node_modules/.bin:" + os.environ["PATH"])
         run("pnpm", "install", "--frozen-lockfile", cwd=src, env=env)
         run("vp", "test", "run", "src/orchestration-v2/ThreadSettlementService.test.ts",

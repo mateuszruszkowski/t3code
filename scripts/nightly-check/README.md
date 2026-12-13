@@ -24,3 +24,6 @@ app aside, then move official.app back to /Applications/T3 Code (Nightly).app
 or official.AppImage to ~/.local/share/t3code/T3-Code.AppImage. Re-enable the
 watchdog. This restores the executable only. Check data migration compatibility
 before reverting across versions. Never remove ~/.t3/userdata.
+
+The rogo AppImage uses the local glibc version as its ELF upper bound.
+Do not distribute it to other hosts.
