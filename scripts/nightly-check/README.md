@@ -27,3 +27,9 @@ before reverting across versions. Never remove ~/.t3/userdata.
 
 The rogo AppImage uses the local glibc version as its ELF upper bound.
 Do not distribute it to other hosts.
+
+Connect uses four public build parameters read from the retained official
+package by connect.py. No session tokens are copied. When a cloudflared child
+was active before the switch, activation also checks the new tunnel registration.
+Review failed.json and error.txt before intervening if a turn started during
+validation. Rollback never deliberately interrupts that turn.

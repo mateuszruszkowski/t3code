@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 from urllib.request import urlopen
+from connect import public_config
 
 HOME = Path.home()
 ROOT = HOME / ".local/share/t3-8b49"
@@ -98,6 +99,7 @@ def build(version):
                 cwd=src / "apps/web", env=env)
         out = Path(temp) / "out"
         args = ["mac", "arm64", "zip"] if MAC else ["linux", "x64", "AppImage"]
+        env.update(public_config())
         run("node", "scripts/build-desktop-artifact.ts", "--platform", args[0],
             "--arch", args[1], "--target", args[2], "--build-version", version,
             "--output-dir", out, cwd=src, env=env)
@@ -122,6 +124,8 @@ def stage(version, out, patches):
             app, = out.glob("*.AppImage")
             app.chmod(0o755)
             run(app, "--appimage-version")
+        if public_config(app) != public_config():
+            raise RuntimeError("Connect configuration mismatch")
         target = ROOT / ("ready" + APP.suffix)
         if target.exists():
             raise RuntimeError("Unexpected staged file")
@@ -177,6 +181,34 @@ def launch(version, old_pid):
     raise RuntimeError("Desktop health check failed")
 
 
+def relay_children(server):
+    parents = [str(server)]
+    if not MAC:
+        parents += sp.run(["pgrep", "-P", str(server), "-x", "t3code"],
+                          capture_output=True, text=True).stdout.split()
+    return sp.run(["pgrep", "-P", ",".join(parents), "-x", "cloudflared"],
+                  capture_output=True, text=True).stdout.split()
+
+
+def wait_for_relay():
+    log = DATA / "logs/relay-client.ndjson"
+    for _ in range(150):
+        children = relay_children(runtime()["pid"])
+        if children and log.exists():
+            with log.open("rb") as stream:
+                stream.seek(max(0, log.stat().st_size - 65536))
+                for line in stream:
+                    if b"Relay client tunnel connection registered" not in line:
+                        continue
+                    try:
+                        if str(json.loads(line)["message"][1]["pid"]) in children:
+                            return
+                    except (ValueError, KeyError, IndexError):
+                        continue
+        time.sleep(1)
+    raise RuntimeError("T3 Connect did not register a new tunnel")
+
+
 def switch():
     candidate = read(READY)
     target = ROOT / ("ready" + APP.suffix)
@@ -189,6 +221,7 @@ def switch():
     if previous.exists():
         raise RuntimeError("Previous backup already exists")
     pid = desktop()
+    check_relay = relay_children(old["pid"])
     if busy():
         print("Deferred while sessions are active")
         return
@@ -203,7 +236,12 @@ def switch():
     try:
         target.rename(APP)
         launch(candidate["version"], old["pid"])
+        if check_relay:
+            wait_for_relay()
     except Exception:
+        if busy():
+            READY.replace(ROOT / "failed.json")
+            raise RuntimeError("New turn started during validation. Inspect before rollback.")
         if APP.exists():
             try:
                 if runtime()["pid"] != old["pid"]:
