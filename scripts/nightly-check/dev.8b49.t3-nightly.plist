@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>dev.8b49.t3-nightly</string>
+<key>ProgramArguments</key><array><string>/opt/homebrew/bin/python3</string><string>/Users/matt/.local/share/t3-8b49/manage.py</string></array>
+<key>RunAtLoad</key><true/>
+<key>StartInterval</key><integer>60</integer>
+<key>StandardErrorPath</key><string>/Users/matt/Library/Logs/8b49/t3-nightly.log</string>
+<key>StandardOutPath</key><string>/Users/matt/Library/Logs/8b49/t3-nightly.log</string>
+</dict></plist>

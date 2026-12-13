@@ -1,0 +1,9 @@
+[Unit]
+Description=Build and activate T3 Nightly 8B49 when idle
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=90min
+KillMode=process
+ExecStart=/usr/bin/python3 %h/.local/share/t3-8b49/manage.py
