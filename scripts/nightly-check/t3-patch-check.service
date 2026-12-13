@@ -1,0 +1,6 @@
+[Unit]
+Description=Compare T3 Nightly with local patches
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/share/t3-patch-check/check.py
