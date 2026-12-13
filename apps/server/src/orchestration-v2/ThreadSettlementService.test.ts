@@ -411,6 +411,27 @@ describe("resolveAutoSettlementAt", () => {
       autoSettleOnMerge: true,
     };
     expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toEqual(at(-29 * 60 * 1_000));
+    for (const latestAssistantTail of [
+      "Czeka na Twoje decyzje, w tej kolejności:\n1. Wdrożenie",
+      "PR merged. Should I deploy now?",
+      "Potrzebuję Twojej zgody na wdrożenie.",
+    ]) {
+      const thread = { ...woken, latestAssistantTail };
+      expect(ThreadSettlementService.resolveAutoSettlementAt({ ...input, thread })).toBeNull();
+      expect(
+        ThreadSettlementService.resolveAutoSettlementAt({
+          ...input,
+          thread,
+          pullRequest: null,
+          autoSettleAfterDays: 14,
+          nowMs: NOW_MS + 15 * DAY_MS,
+        }),
+      ).toBeNull();
+    }
+    const done = { ...woken, latestAssistantTail: "PR merged. No further action needed." };
+    expect(ThreadSettlementService.resolveAutoSettlementAt({ ...input, thread: done })).toEqual(
+      at(-29 * 60 * 1_000),
+    );
     expect(
       ThreadSettlementService.resolveAutoSettlementAt({
         ...input,
