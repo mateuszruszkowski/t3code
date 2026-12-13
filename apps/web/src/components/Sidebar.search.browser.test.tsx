@@ -79,6 +79,11 @@ it("keeps the search query and results after opening a result", async () => {
   await using _app = app;
   await userEvent.fill(search, "search-");
   await expect.element(results.getByRole("option")).toHaveLength(2);
+  const archives = page.getByRole("checkbox", { name: "Include archived threads" });
+  await expect.element(archives).not.toBeChecked();
+  await archives.click();
+  await expect.element(archives).toBeChecked();
+  await archives.click();
 
   await results.getByRole("option", { name: new RegExp(first.title) }).click();
   await vi.waitFor(() => {

@@ -50,7 +50,7 @@ def remove(path):
 
 def apply_patches(src):
     result = {}
-    for name in ("sidebar-groups", "linear", "pending-decisions"):
+    for name in ("sidebar-groups", "linear", "pending-decisions", "archive-tools"):
         patch = PATCHES / (name + ".patch")
         if sp.run(["git", "apply", "--reverse", "--check", patch], cwd=src,
                   stderr=sp.DEVNULL).returncode == 0:
@@ -58,6 +58,11 @@ def apply_patches(src):
         else:
             run("git", "apply", patch, cwd=src)
             result[name] = "applied"
+    for locale, entries in json.loads((PATCHES / "archive-locales.json").read_text()).items():
+        catalog = src / "apps/web/src/i18n/translations" / locale
+        data = json.loads(catalog.read_text())
+        if entries.keys() - data.keys():
+            catalog.write_text(json.dumps({**entries, **data}, ensure_ascii=False, indent=2) + "\n")
     return result
 
 
@@ -89,6 +94,8 @@ def build(version):
         env = dict(os.environ, PATH=f"{src}/node_modules/.bin:" + os.environ["PATH"])
         run("pnpm", "install", "--frozen-lockfile", cwd=src, env=env)
         run("vp", "test", "run", "src/orchestration-v2/ThreadSettlementService.test.ts",
+            "src/orchestration-v2/ProjectionSettlement.test.ts",
+            "src/orchestration-v2/ThreadSearch.test.ts",
             cwd=src / "apps/server", env=env)
         run("vp", "test", "run", "src/server/LinearIssueTracker.test.ts",
             cwd=src / "packages/issue-tracker-linear", env=env)
@@ -96,6 +103,7 @@ def build(version):
             run("pnpm", "exec", "playwright", "install", "chromium", "--only-shell",
                 cwd=src / "apps/web", env=dict(env, PLAYWRIGHT_SKIP_BROWSER_GC="1"))
             run("vp", "test", "run", "src/components/Sidebar.browser.test.tsx",
+                "src/components/Sidebar.search.browser.test.tsx",
                 cwd=src / "apps/web", env=env)
         out = Path(temp) / "out"
         args = ["mac", "arm64", "zip"] if MAC else ["linux", "x64", "AppImage"]
@@ -295,7 +303,7 @@ if __name__ == "__main__":
         if sys.argv[1:] == ["status"]:
             print(runtime()["serverVersion"], desktop(), "busy", busy())
         elif sys.argv[1:2] == ["stage"]:
-            stage(sys.argv[2], ROOT / "out", {k: "applied" for k in ("sidebar-groups", "linear", "pending-decisions")})
+            stage(sys.argv[2], ROOT / "out", {k: "applied" for k in ("sidebar-groups", "linear", "pending-decisions", "archive-tools")})
         else:
             try:
                 tick()

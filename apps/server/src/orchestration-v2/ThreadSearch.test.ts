@@ -268,6 +268,32 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       ];
       yield* Effect.forEach(events, projections.apply, { discard: true });
 
+      const sql = yield* SqlClient.SqlClient;
+      const archive = yield* ThreadSearch.archivePage(sql, "NEEDLE", 0);
+      assert.deepEqual(
+        archive.map((row) => row.threadId),
+        ["thread:archived"],
+      );
+      const preview = yield* ThreadSearch.archivePage(
+        sql,
+        "needle",
+        0,
+        ThreadId.make("thread:archived"),
+      );
+      assert.deepEqual(
+        preview.map((row) => row.body),
+        ["needle archived"],
+      );
+      assert.deepEqual(
+        yield* ThreadSearch.archivePage(sql, "needle", 0, ThreadId.make("thread:deleted")),
+        [],
+      );
+      assert.deepEqual(
+        (yield* search.searchThreads({ query: "archive:needle", projectId: project })).matches.map(
+          (row) => row.threadId,
+        ),
+        ["thread:archived"],
+      );
       const result = yield* search.search({ query: "NEEDLE", limit: 20 });
       assert.deepEqual(
         result.matches

@@ -3517,6 +3517,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("thread.archive"),
+    autoArchiveBefore: Schema.optionalKey(Schema.String),
     commandId: CommandId,
     threadId: ThreadId,
   }),
@@ -4574,6 +4575,9 @@ export type OrchestrationV2GetWorktreeThreadIdsInput =
  * keys only to servers that advertise `shellOlderSettled`.
  */
 export const OrchestrationV2SearchThreadsInput = Schema.Struct({
+  archivePage: Schema.optionalKey(
+    Schema.Struct({ offset: NonNegativeInt, threadId: Schema.optionalKey(ThreadId) }),
+  ),
   ...OrchestrationSearchThreadsInput.fields,
   olderSettledBefore: Schema.optionalKey(IsoDateTime),
   projectIds: Schema.optionalKey(Schema.Array(ProjectId)),
@@ -4585,6 +4589,18 @@ export const OrchestrationV2SearchThreadsInput = Schema.Struct({
 export type OrchestrationV2SearchThreadsInput = typeof OrchestrationV2SearchThreadsInput.Type;
 
 export const OrchestrationV2SearchThreadsResult = Schema.Struct({
+  archiveRows: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        threadId: ThreadId,
+        projectId: ProjectId,
+        title: Schema.String,
+        rowKey: Schema.String,
+        body: Schema.String,
+        role: Schema.String,
+      }),
+    ),
+  ),
   ...OrchestrationSearchThreadsResult.fields,
   snapshotSequence: Schema.optionalKey(NonNegativeInt),
   threads: Schema.optionalKey(Schema.Array(OrchestrationV2ThreadShell)),

@@ -858,6 +858,10 @@ export interface ProjectionStoreV2Shape {
   readonly getLimitRecoveryWakeAt: (
     now: DateTime.Utc,
   ) => Effect.Effect<number | null, ProjectionStoreV2Error>;
+  readonly getArchiveCandidates: (
+    before: string,
+    id?: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<{ id: ThreadId; tail: string }>, ProjectionStoreV2Error>;
   readonly getSettlementCandidates: (
     threadId?: ThreadId,
   ) => Effect.Effect<ReadonlyArray<ProjectionSettlementCandidate>, ProjectionStoreV2Error>;
@@ -11183,6 +11187,36 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       return { providerThreadsByThreadId, pendingTurnItemsByThreadId };
     });
 
+    const getArchiveCandidates: ProjectionStoreV2Shape["getArchiveCandidates"] = (before, id) =>
+      sql<{ thread_id: string; tail: string }>`
+        SELECT t.thread_id,coalesce((SELECT substr(json_extract(m.payload_json,'$.text'),-1200)
+          FROM orchestration_v2_projection_messages m WHERE m.thread_id=t.thread_id AND m.role='assistant'
+          ORDER BY m.updated_at DESC,m.message_id DESC LIMIT 1),'') AS tail
+        FROM orchestration_v2_projection_threads t
+        WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
+          ${id === undefined ? sql`` : sql`AND t.thread_id=${id}`}
+          AND json_extract(t.payload_json,'$.settledOverride')='settled'
+          AND json_extract(t.payload_json,'$.settledAt') <= ${before}
+          AND json_extract(t.payload_json,'$.pinnedAt') IS NULL
+          AND json_extract(t.payload_json,'$.snoozedUntil') IS NULL
+          AND json_extract(t.payload_json,'$.activeRunId') IS NULL
+          AND json_extract(t.payload_json,'$.lineage.parentThreadId') IS NULL
+          AND json_extract(t.payload_json,'$.handoff.state') IS NOT 'departed'
+          AND NOT EXISTS (SELECT 1 FROM scheduled_tasks s WHERE s.thread_id=t.thread_id AND s.enabled=1)
+          AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_runtime_requests q WHERE q.thread_id=t.thread_id AND q.status='pending')
+          AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.thread_id=t.thread_id
+            AND (r.status IN ('queued','preparing','starting','running','waiting') OR r.requested_at > ${before}))
+          AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_turn_items i WHERE i.thread_id=t.thread_id AND i.status='waiting')
+          AND NOT EXISTS (SELECT 1 FROM json_each(t.payload_json,'$.pullRequests') pr
+            WHERE json_type(pr.value,'$.watch')='object' OR json_extract(pr.value,'$.snapshot.state')='open')
+        ORDER BY t.thread_id
+      `.pipe(
+        Effect.map((rows) =>
+          rows.map((row) => ({ id: ThreadId.make(row.thread_id), tail: row.tail })),
+        ),
+        Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+      );
+
     const getSettlementCandidates: ProjectionStoreV2Shape["getSettlementCandidates"] = (threadId) =>
       sql
         .withTransaction(
@@ -12354,6 +12388,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       findGuestShareThreadId: readOnReader(findGuestShareThreadId),
       getThread: readOnReader(getThread),
       findThread: readOnReader(findThread),
+      getArchiveCandidates: readOnReader(getArchiveCandidates),
       getSettlementCandidates: readOnReader(getSettlementCandidates),
       getThreadsWithPullRequests: readOnReader(getThreadsWithPullRequests),
       getThreadTitles: readOnReader(getThreadTitles),

@@ -33,3 +33,19 @@ package by connect.py. No session tokens are copied. When a cloudflared child
 was active before the switch, activation also checks the new tunnel registration.
 Review failed.json and error.txt before intervening if a turn started during
 validation. Rollback never deliberately interrupts that turn.
+
+## Archive
+
+Run python3 scripts/nightly-check/export-archive.py ~/.local/share/t3-patch-check
+from the archive branch to export the fourth patch and its localized strings.
+The manager applies this patch after the three baseline changes. Keep the
+baseline patches from the manager branch. Catalog updates preserve upstream keys.
+
+Once per hour, T3 checks completed root threads settled at least 60 days ago.
+It skips pins, snoozes, open PRs and watches, active or pending work, enabled
+scheduled tasks, and likely pending decisions. Text detection is heuristic.
+Select completed rows and right-click to archive them or mark them active.
+In the sidebar or command palette, enter at least two characters and select
+Include archived threads. A result opens a read-only preview. Restore and
+continue explicitly reopens the thread. Agents can use the archive: prefix
+in t3_thread_search and read a result with t3_thread_read.

@@ -354,6 +354,37 @@ export const make = Effect.gen(function* () {
   const settleActionRunAt = new Map<ThreadId, number>();
   const noPullRequestRechecks = makeNoPullRequestRechecks();
 
+  let lastArchiveCheck = 0;
+  const archiveOldThreads = Effect.fn("ThreadSettlementServiceV2.archiveOldThreads")(function* () {
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    if (now - lastArchiveCheck < 3600000) return;
+    lastArchiveCheck = now;
+    const before = DateTime.formatIso(DateTime.makeUnsafe(now - 60 * DAY_MS));
+    for (const { id, tail } of yield* projections.getArchiveCandidates(before)) {
+      if (
+        awaitsDecision(tail) ||
+        /(?:czeka[m]? na (?:decyzj[ęe]|zgodę|odpowiedź|potwierdzenie)|do twojej decyzji|awaiting (?:approval|confirmation|input))/iu.test(
+          tail,
+        ) ||
+        (yield* terminals.hasActiveSubprocess({ threadId: id }))
+      )
+        continue;
+      const uuid = yield* random.uuidV4();
+      yield* orchestrator
+        .dispatch({
+          type: "thread.archive",
+          threadId: id,
+          commandId: CommandId.make(`server:auto-archive:${uuid}`),
+          autoArchiveBefore: before,
+        })
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Automatic archive skipped", { threadId: id, cause }),
+          ),
+        );
+    }
+  });
+
   const sweep = Effect.fn("ThreadSettlementServiceV2.sweep")(function* (
     mergedPullRequest: PullRequestService.PullRequestMergeEvent | null,
     threadId?: ThreadId,
@@ -361,6 +392,10 @@ export const make = Effect.gen(function* () {
     // A thread that is not a candidate now (still running) must not keep a merged PR's quiet entry.
     if (mergedPullRequest !== null) yield* pauseQuietReads();
     const settings = yield* settingsService.getSettings;
+    if (threadId === undefined && mergedPullRequest === null)
+      yield* archiveOldThreads().pipe(
+        Effect.catch((cause) => Effect.logWarning("Archive sweep failed", { cause })),
+      );
     const automaticSettlementEnabled = autoSettlementConfigured(settings);
     const threads = yield* projections.getSettlementCandidates(threadId);
     if (threads.length === 0) return;

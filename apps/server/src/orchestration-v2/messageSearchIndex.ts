@@ -19,9 +19,9 @@ export const nonPlaceholderMessageCondition = (sql: SqlClient.SqlClient, row = "
   END COLLATE BINARY <> '${ATTACHMENT_ONLY_BOOTSTRAP_PROMPT.replaceAll("'", "''")}'
 `);
 
-const excludedThreadSql = (alias: string) => `
+const excludedThreadSql = (alias: string, archived = false) => `
   ${alias}.deleted_at IS NOT NULL
-  OR ${alias}.archived_at IS NOT NULL
+  OR ${alias}.archived_at IS ${archived ? "" : "NOT "}NULL
   OR (
     json_valid(${alias}.payload_json) IS 1
     AND (
@@ -33,6 +33,9 @@ const excludedThreadSql = (alias: string) => `
     )
   )
 `;
+
+export const archivedThreadCondition = (sql: SqlClient.SqlClient) =>
+  sql.literal(`NOT (${excludedThreadSql("threads", true)})`);
 
 /** Threads eligible for thread search (not archived, deleted, delegated, subagent, side chat, workflow step, or departed). */
 export const searchableThreadCondition = (sql: SqlClient.SqlClient, alias = "threads") =>

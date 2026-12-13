@@ -16024,7 +16024,16 @@
   "e05df18a60c4310e": "Politique partagée",
   "1a242d5421628927": "Détermine si le travail en arrière-plan peut s’exécuter après le déclenchement d’un intervalle abonné.",
   "77fdf9a4e5c0285d": "Actualiser l’état des branches distantes en arrière-plan.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "seconde", "other": "secondes" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "seconde",
+        "other": "secondes"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalle de santé des fournisseurs",
   "bae66b38e31db722": "Actualise la disponibilité, les versions et l’état d’authentification des fournisseurs. Les mises à jour du catalogue de modèles suivent les vérifications de mise à jour des fournisseurs.",
   "4105164e21ea3baf": "Moniteur d’alimentation de l’hôte",
@@ -23548,5 +23557,17 @@
   "f706aecb14cff5d5": ["Entrée : ", ["tokens"], ", ", ["cached"], " en cache"],
   "4dfea773d58f15a8": ["Entrée : ", ["tokens"]],
   "a9de1f058a7e1f55": ["Sortie : ", ["tokens"]],
-  "eaf3beb8101eccd9": "Aucune sélection"
+  "eaf3beb8101eccd9": "Aucune sélection",
+  "dfcf5b0ee849f254": "Inclure les fils archivés",
+  "9370ea9c39fa25c4": "Restaurer et continuer",
+  "97d101d919c70e1e": "Recherche de messages…",
+  "5b7a10450b9b39b8": "Aucun résultat",
+  "9e7efc7aa9e65225": "Assistant",
+  "512c0fd8ae5f4b68": "Archivé",
+  "8a1f9bbe21d7c3c8": "Précédent",
+  "5eb8c8980296dbfb": "Suivant",
+  "9880288bddc83b5a": ["Archiver (", ["count"], ")"],
+  "45c05191bb1718b2": ["Marquer comme actif (", ["count"], ")"],
+  "05c03d38c3abd6d4": ["Archiver les fils sélectionnés (", ["count"], ") ?"],
+  "5a364abd55c6acb0": ["Ignorés ou en échec: ", ["skipped"]]
 }

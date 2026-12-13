@@ -2,6 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
+import { ArchiveSearch } from "./ArchiveSearch";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
@@ -2815,6 +2816,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const settlingThreads = selectedThreads.filter(
         (thread) => thread.settledOverride !== "settled",
       );
+      const finished = selectedThreads.filter((thread) => thread.settledOverride === "settled");
       const canSnoozeSelection = selectedThreads.every(
         (thread) =>
           serverConfigs.has(thread.environmentId) &&
@@ -2885,6 +2887,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 label: gt`Settle (${{ count: settlingThreads.length }})`,
                 disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads, true),
               },
+              ...(finished.length === count
+                ? [
+                    {
+                      id: "archive",
+                      label: gt`Archive (${{ count }})`,
+                      disabled:
+                        !canOperateThreads(finished) ||
+                        finished.some((t) => !threadRuntimeCanArchive(t.runtime)),
+                    },
+                    {
+                      id: "unsettle",
+                      label: gt`Mark active (${{ count }})`,
+                      disabled: !canOperateThreads(finished, true),
+                    },
+                  ]
+                : []),
               ...(markUnreadThreads.length > 0
                 ? [
                     {
@@ -3003,6 +3021,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         clearSelection();
+        return;
+      }
+      if (clicked.value === "archive" || clicked.value === "unsettle") {
+        const archive = clicked.value === "archive";
+        if (archive && confirmThreadArchive) {
+          const answer = await settlePromise(() =>
+            api.dialogs.confirm(gt`Archive ${{ count }} selected threads?`),
+          );
+          if (answer._tag === "Failure" || !answer.value) return;
+        }
+        clearSelection();
+        let skipped = 0;
+        for (const thread of finished) {
+          const ref = scopeThreadRef(thread.environmentId, thread.id);
+          const live = threadByKeyRef.current.get(scopedThreadKey(ref));
+          if (
+            !live ||
+            live.settledOverride !== "settled" ||
+            (archive && !threadRuntimeCanArchive(live.runtime))
+          ) {
+            skipped++;
+            continue;
+          }
+          const result = archive ? await archiveThread(ref) : await unsettleThread(ref);
+          if (result._tag === "Failure") skipped++;
+        }
+        if (skipped)
+          toastManager.add({ type: "error", title: gt`Skipped or failed threads: ${{ skipped }}` });
         return;
       }
       if (clicked.value === "mark-unread") {
@@ -3562,6 +3608,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {isSearchingThreads && (
+            <ArchiveSearch
+              query={threadSearchQuery}
+              close={clearThreadSearch}
+              scope={
+                scopedProjectGroups.length
+                  ? groupProjectIdsByEnvironment(scopedProjectRefs)
+                  : undefined
+              }
+            />
+          )}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext

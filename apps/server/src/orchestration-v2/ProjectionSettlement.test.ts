@@ -147,6 +147,20 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
+      const expired = yield* createThread("expired", {
+        settledOverride: "settled",
+        settledAt: old,
+      });
+      yield* createThread("recent-settle", { settledOverride: "settled", settledAt: now });
+      yield* createThread("pinned-settle", {
+        settledOverride: "settled",
+        settledAt: old,
+        pinnedAt: old,
+      });
+      assert.deepEqual(
+        (yield* store.getArchiveCandidates(DateTime.formatIso(old))).map((row) => row.id),
+        [expired],
+      );
       const idle = yield* createThread("idle");
       const completed = yield* createThread("completed");
       yield* createRun(completed);

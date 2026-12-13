@@ -38,6 +38,7 @@ import {
 import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
   unaccentedMessageSearchText,
+  archivedThreadCondition,
   indexedMessageCondition,
   nonPlaceholderMessageCondition,
   plainSearchText,
@@ -517,6 +518,61 @@ export interface ThreadSearchHit {
   readonly messageCreatedAt?: string | null;
 }
 
+// Only explicit archive searches scan archived messages. Leave the live FTS index unchanged.
+export function archivePage(
+  sql: SqlClient.SqlClient,
+  query: string,
+  offset: number,
+  threadId?: ThreadId,
+  projectIds?: ReadonlyArray<ProjectId>,
+) {
+  const needle = query.trim().toLowerCase();
+  const subject = sql`coalesce(messages.search_text,json_extract(messages.payload_json,'$.text'),'')`;
+  const visible = sql`messages.streaming=0 AND (messages.role='assistant' OR (messages.role='user'
+    AND coalesce(json_extract(messages.payload_json,'$.createdBy'),'user')='user'
+    AND json_extract(messages.payload_json,'$.scheduledTaskId') IS NULL))
+    AND ${nonPlaceholderMessageCondition(sql)}`;
+  const rows = sql<{
+    threadId: string;
+    projectId: string;
+    title: string;
+    rowKey: string;
+    body: string;
+    role: string;
+  }>`
+    SELECT threads.thread_id AS threadId, json_extract(threads.payload_json,'$.projectId') AS projectId,
+      json_extract(threads.payload_json,'$.title') AS title,
+      ${threadId === undefined ? sql`threads.thread_id AS rowKey, '' AS role, '' AS body` : sql`messages.message_id AS rowKey,messages.role AS role,json_extract(messages.payload_json,'$.text') AS body`}
+    FROM orchestration_v2_projection_threads threads
+    ${threadId === undefined ? sql`` : sql`JOIN orchestration_v2_projection_messages messages ON messages.thread_id=threads.thread_id`}
+    INNER JOIN projection_projects projects ON threads.project_id=projects.project_id
+    WHERE projects.deleted_at IS NULL AND ${archivedThreadCondition(sql)}
+    ${projectIds === undefined ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${JSON.stringify(projectIds)}))`}
+    ${
+      threadId === undefined
+        ? sql`
+      AND (instr(lower(json_extract(threads.payload_json,'$.title')),${needle})>0 OR EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_messages messages WHERE messages.thread_id=threads.thread_id
+        AND ${visible} AND instr(lower(${subject}),${needle})>0))
+      ORDER BY threads.archived_at DESC,threads.thread_id
+    `
+        : sql`
+      AND threads.thread_id=${threadId} AND ${visible}
+      ORDER BY messages.created_at,messages.message_id
+    `
+    } LIMIT 21 OFFSET ${offset}`;
+  return rows.pipe(
+    Effect.map((items) =>
+      items.map((row) => ({
+        ...row,
+        threadId: ThreadId.make(row.threadId),
+        projectId: ProjectId.make(row.projectId),
+        body: row.body ?? "",
+      })),
+    ),
+  );
+}
+
 export class ThreadSearch extends Context.Service<
   ThreadSearch,
   {
@@ -861,6 +917,23 @@ export const make = Effect.gen(function* () {
     "ThreadSearch.searchThreads",
   )(function* (input) {
     const limit = input.limit ?? 50;
+    if (input.query.startsWith("archive:") && input.query.slice(8).trim().length >= 2) {
+      const rows = yield* archivePage(
+        sql,
+        input.query.slice(8),
+        0,
+        undefined,
+        input.projectId === undefined ? undefined : [input.projectId],
+      ).pipe(Effect.mapError((cause) => new ThreadSearchError({ operation: "query", cause })));
+      return {
+        matches: rows.slice(0, limit).map(({ threadId, projectId, title }) => ({
+          threadId,
+          projectId,
+          title,
+          source: "title" as const,
+        })),
+      };
+    }
     const normalizedQuery = foldSearchQuery(input.query);
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     // Agents call this rarely, and a project has hundreds of threads, not
@@ -1014,6 +1087,17 @@ export const searchThreadsWithOlderSettledRows = Effect.fn(
   ) => Effect.Effect<Effect.Effect<OrchestrationV2ThreadShellSnapshot, E4>, E3>;
   readonly latestSequence: Effect.Effect<number, E5>;
 }) {
+  if (input.request.archivePage) {
+    const { offset, threadId } = input.request.archivePage;
+    const archiveRows = yield* archivePage(
+      input.sql,
+      input.request.query,
+      offset,
+      threadId,
+      input.request.projectIds,
+    );
+    return { matches: [], archiveRows } satisfies OrchestrationV2SearchThreadsResult;
+  }
   const { olderSettledBefore, environmentLabel, titlesOnly, ...request } = input.request;
   const messages: OrchestrationV2SearchThreadsResult =
     titlesOnly === true ? { matches: [] } : yield* input.search(request);
