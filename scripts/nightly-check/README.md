@@ -49,3 +49,8 @@ In the sidebar or command palette, enter at least two characters and select
 Include archived threads. A result opens a read-only preview. Restore and
 continue explicitly reopens the thread. Agents can use the archive: prefix
 in t3_thread_search and read a result with t3_thread_read.
+
+On macOS, the manager requests a normal quit of the verified desktop PID
+through AppKit. A refusal or timeout leaves the application in place.
+Replacing the installed bundle outside the manager pauses both new builds and
+pending switches. Verify the replacement before adopting another baseline.

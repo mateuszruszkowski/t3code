@@ -161,7 +161,17 @@ def desktop():
 
 
 def stop(pid):
-    os.kill(pid, signal.SIGTERM)
+    if MAC:
+        # Ask the specific running bundle to quit, even with a second copy staged.
+        run("/usr/bin/osascript", "-l", "JavaScript", "-e", f"""
+            ObjC.import("AppKit");
+            const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier({int(pid)});
+            if (ObjC.unwrap(app.bundleIdentifier) !== "com.t3tools.t3code" ||
+                app.processIdentifier !== {int(pid)}) throw Error("Unexpected desktop");
+            if (!app.terminate) throw Error("Quit request refused");
+        """)
+    else:
+        os.kill(pid, signal.SIGTERM)
     for _ in range(60):
         try:
             os.kill(pid, 0)
@@ -271,14 +281,14 @@ def switch():
 def tick():
     if (ROOT / "failed.json").exists():
         raise RuntimeError("Previous switch failed, inspect failed.json")
+    if STATE.exists() and APP.stat().st_ino != read(STATE)["inode"]:
+        raise RuntimeError("Desktop replaced outside manager")
     if READY.exists():
         switch()
         return
     if not STATE.exists():
         return
     installed = read(STATE)
-    if APP.stat().st_ino != installed["inode"]:
-        raise RuntimeError("Desktop replaced outside manager")
     stamp = ROOT / "last-check"
     if stamp.exists() and time.time() - stamp.stat().st_mtime < 3600:
         return
